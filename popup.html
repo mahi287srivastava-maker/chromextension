@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tab Battle Royale</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Courier New', Courier, monospace;
+      user-select: none;
+    }
+
+    body {
+      width: 380px;
+      max-height: 590px;
+      background: #0f172a;
+      color: #f8fafc;
+      overflow-x: hidden;
+      overflow-y: auto;
+      border: 3px solid #1e293b;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+
+    /* ── Header ─────────────────────────────────────── */
+    .header {
+      background: #1e293b;
+      padding: 12px 14px;
+      border-bottom: 3px solid #000;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+    }
+
+    .monster-avatar-wrap {
+      width: 48px;
+      height: 48px;
+      background: #0f172a;
+      border: 2px solid #22c55e;
+      box-shadow: 2px 2px 0 #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      animation: monster-bob 1.2s infinite alternate ease-in-out;
+    }
+
+    @keyframes monster-bob {
+      0% { transform: translateY(0); }
+      100% { transform: translateY(-3px); }
+    }
+
+    .header-info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .app-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .app-title {
+      font-size: 12px;
+      font-weight: 900;
+      color: #38bdf8;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .mood-pill {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border: 1px solid #000;
+      border-radius: 2px;
+      text-transform: uppercase;
+    }
+
+    .mood-happy { background: #22c55e; color: #052e16; }
+    .mood-hungry { background: #eab308; color: #451a03; }
+    .mood-starving { background: #ef4444; color: #450a0a; animation: flash-red 0.8s infinite alternate; }
+    .mood-minimal { background: #38bdf8; color: #0f172a; }
+    .mood-zen { background: #818cf8; color: #1e1b4b; }
+
+    @keyframes flash-red {
+      0% { opacity: 1; }
+      100% { opacity: 0.6; }
+    }
+
+    .stats-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .stat-val {
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .limit-adjuster {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #0f172a;
+      padding: 1px 4px;
+      border: 1px solid #334155;
+    }
+
+    .limit-btn {
+      background: #334155;
+      color: #fff;
+      border: none;
+      width: 16px;
+      height: 16px;
+      font-size: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+    }
+
+    .limit-btn:hover { background: #475569; }
+
+    /* ── Tab Navigation ─────────────────────────────── */
+    .nav-tabs {
+      display: flex;
+      background: #0f172a;
+      border-bottom: 2px solid #334155;
+    }
+
+    .nav-tab-btn {
+      flex: 1;
+      padding: 9px 2px;
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      color: #94a3b8;
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      transition: all 0.15s ease;
+    }
+
+    .nav-tab-btn:hover {
+      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .nav-tab-btn.active {
+      color: #38bdf8;
+      border-bottom-color: #38bdf8;
+      background: #1e293b;
+    }
+
+    /* ── Main Tab Contents ──────────────────────────── */
+    .tab-content {
+      display: none;
+      padding: 12px;
+      min-height: 330px;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #eab308;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .list-container {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .item-card {
+      background: #1e293b;
+      border: 2px solid #334155;
+      box-shadow: 2px 2px 0 #000;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .item-card:hover {
+      border-color: #38bdf8;
+    }
+
+    .item-left {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    .tab-icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      object-fit: contain;
+    }
+
+    .tab-info-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tab-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tab-subtitle {
+      font-size: 9px;
+      color: #64748b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .btn-action {
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 5px 8px;
+      border: 1px solid #000;
+      box-shadow: 1px 1px 0 #000;
+      cursor: pointer;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .btn-action:active {
+      transform: translate(1px, 1px);
+      box-shadow: 0 0 0 #000;
+    }
+
+    .btn-unshield { background: #eab308; color: #451a03; }
+    .btn-restore { background: #22c55e; color: #052e16; }
+    .btn-clear { background: #ef4444; color: #fff; }
+
+    /* Engine Badges */
+    .engine-badge {
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      flex-shrink: 0;
+    }
+
+    .engine-google { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
+    .engine-youtube { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .engine-duckduckgo { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
+    .engine-bing { background: rgba(20, 184, 166, 0.2); color: #2dd4bf; border: 1px solid rgba(20, 184, 166, 0.4); }
+    .engine-reddit { background: rgba(255, 69, 0, 0.2); color: #ff6b3d; border: 1px solid rgba(255, 69, 0, 0.4); }
+    .engine-amazon { background: rgba(234, 179, 8, 0.2); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.4); }
+    .engine-wikipedia { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
+    .engine-web { background: rgba(129, 140, 248, 0.2); color: #a5b4fc; border: 1px solid rgba(129, 140, 248, 0.4); }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 14px;
+      color: #64748b;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ── Settings Controls ──────────────────────────── */
+    .settings-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .setting-item {
+      background: #1e293b;
+      border: 2px solid #334155;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .setting-header {
+      font-size: 11px;
+      font-weight: 800;
+      color: #38bdf8;
+      text-transform: uppercase;
+    }
+
+    .pill-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .pill-btn {
+      flex: 1;
+      padding: 6px 4px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #94a3b8;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+
+    .pill-btn:hover {
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    .pill-btn.active {
+      background: #38bdf8;
+      color: #0f172a;
+      border-color: #38bdf8;
+      font-weight: 900;
+    }
+
+    .devour-btn {
+      width: 100%;
+      background: #dc2626;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 9px;
+      border: 2px solid #000;
+      box-shadow: 2px 2px 0 #000;
+      cursor: pointer;
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .devour-btn:hover { background: #ef4444; }
+
+    .btn-onboarding-link {
+      background: #0f172a;
+      border: 1px dashed #38bdf8;
+      color: #38bdf8;
+      font-size: 10px;
+      padding: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      text-transform: uppercase;
+    }
+
+    .btn-onboarding-link:hover {
+      background: rgba(56, 189, 248, 0.1);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header class="header">
+    <div id="monster-avatar" class="monster-avatar-wrap"></div>
+    <div class="header-info">
+      <div class="app-title-row">
+        <span class="app-title">TAB BATTLE ROYALE</span>
+        <span id="monster-mood-pill" class="mood-pill mood-happy">CONTENT</span>
+      </div>
+      <div class="stats-row">
+        <span>Open: <span id="stat-tab-count" class="stat-val">0</span></span>
+        <div class="limit-adjuster">
+          <span>Safe:</span>
+          <button id="btn-decrease-limit" class="limit-btn">−</button>
+          <span id="stat-safe-limit" class="stat-val">20</span>
+          <button id="btn-increase-limit" class="limit-btn">+</button>
+        </div>
+        <span>Eaten: <span id="stat-eaten-count" class="stat-val">0</span></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Bar -->
+  <nav class="nav-tabs">
+    <button id="tab-btn-vip" class="nav-tab-btn active">🛡️ VIP (<span id="count-vip">0</span>)</button>
+    <button id="tab-btn-graveyard" class="nav-tab-btn">🪦 Grave (<span id="count-graveyard">0</span>)</button>
+    <button id="tab-btn-searches" class="nav-tab-btn">🔍 Searches (<span id="count-searches">0</span>)</button>
+    <button id="tab-btn-settings" class="nav-tab-btn">⚙️ Settings</button>
+  </nav>
+
+  <!-- Section 1: VIP Shielded Tabs -->
+  <section id="panel-vip" class="tab-content active">
+    <div class="section-header">
+      <span class="section-title">Shielded VIP Tabs</span>
+      <button id="btn-shield-current" class="btn-action btn-unshield">🛡️ Shield Active Tab</button>
+    </div>
+    <div id="vip-list" class="list-container"></div>
+    <div id="vip-empty" class="empty-state" style="display: none;">
+      <div style="font-size: 26px;">🛡️</div>
+      <div style="font-size: 11px;">No VIP tabs shielded yet.<br>Click "Shield Active Tab" to protect this page!</div>
+    </div>
+  </section>
+
+  <!-- Section 2: Graveyard List -->
+  <section id="panel-graveyard" class="tab-content">
+    <div class="section-header">
+      <span class="section-title">Devoured Tabs Graveyard</span>
+      <button id="btn-clear-graveyard" class="btn-action btn-clear">Clear All</button>
+    </div>
+    <div id="graveyard-list" class="list-container"></div>
+    <div id="graveyard-empty" class="empty-state" style="display: none;">
+      <div style="font-size: 26px;">🪦</div>
+      <div style="font-size: 11px;">The Graveyard is empty!<br>No tabs have been devoured recently.</div>
+    </div>
+  </section>
+
+  <!-- Section 3: Non-Important Tab Searches History -->
+  <section id="panel-searches" class="tab-content">
+    <div class="section-header">
+      <span class="section-title">Non-Important Tab Searches</span>
+      <button id="btn-clear-searches" class="btn-action btn-clear">Clear</button>
+    </div>
+    <div style="margin-bottom: 8px;">
+      <input type="text" id="input-search-filter" placeholder="Filter searches..." style="width: 100%; background: #0f172a; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; font-size: 11px; font-family: inherit; border-radius: 2px;">
+    </div>
+    <div id="search-history-list" class="list-container"></div>
+    <div id="searches-empty" class="empty-state" style="display: none;">
+      <div style="font-size: 26px;">🔍</div>
+      <div style="font-size: 11px;">No casual searches logged yet.<br>Searches from non-VIP tabs (Google, YouTube, Reddit, etc.) will appear here automatically!</div>
+    </div>
+  </section>
+
+  <!-- Section 4: Settings Panel -->
+  <section id="panel-settings" class="tab-content">
+    <div class="settings-group">
+      <!-- Theme Switcher -->
+      <div class="setting-item">
+        <span class="setting-header">UI Theme</span>
+        <div class="pill-group" id="theme-pills">
+          <button class="pill-btn active" data-theme="monster">👾 Monster</button>
+          <button class="pill-btn" data-theme="minimal">🪟 Minimal</button>
+          <button class="pill-btn" data-theme="zen">🧘 Zen</button>
+        </div>
+      </div>
+
+      <!-- Tab Lifespan Timeout -->
+      <div class="setting-item">
+        <span class="setting-header">Neglect Timeout (Lifespan)</span>
+        <div class="pill-group" id="timeout-pills">
+          <button class="pill-btn active" data-min="60">1 Hour</button>
+          <button class="pill-btn" data-min="120">2 Hours</button>
+          <button class="pill-btn" data-min="360">6 Hours</button>
+          <button class="pill-btn" data-min="1440">24 Hours</button>
+        </div>
+      </div>
+
+      <!-- Safe Tab Limit -->
+      <div class="setting-item">
+        <span class="setting-header">Safe Tab Capacity</span>
+        <div class="pill-group" id="limit-pills">
+          <button class="pill-btn" data-limit="5">5</button>
+          <button class="pill-btn" data-limit="8">8</button>
+          <button class="pill-btn" data-limit="12">12</button>
+          <button class="pill-btn" data-limit="15">15</button>
+          <button class="pill-btn active" data-limit="20">20</button>
+        </div>
+      </div>
+
+      <!-- Re-open Onboarding Setup -->
+      <button id="btn-open-setup-wizard" class="btn-onboarding-link">🚀 Open Setup Wizard</button>
+
+      <!-- Reset HUD Position -->
+      <button id="btn-reset-hud-pos" class="btn-onboarding-link" style="border-color: #475569; color: #cbd5e1; margin-top: 2px;">📍 Reset HUD Position to Corner</button>
+
+      <!-- Manual Devour Button -->
+      <button id="btn-manual-devour" class="devour-btn">💀 Sacrifice Oldest Tab Now</button>
+    </div>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>

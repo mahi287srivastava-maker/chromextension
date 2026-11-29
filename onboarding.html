@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tab Battle Royale — Quick Setup</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 70%, #020617 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 680px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 64px;
+      height: 64px;
+      background: #1e293b;
+      border: 2px solid #38bdf8;
+      border-radius: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.3);
+    }
+
+    .logo-badge img {
+      width: 44px;
+      height: 44px;
+      image-rendering: pixelated;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .step-section {
+      margin-bottom: 28px;
+    }
+
+    .step-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #38bdf8;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-number {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      background: rgba(56, 189, 248, 0.15);
+      border-radius: 999px;
+      font-size: 11px;
+    }
+
+    .grid-options {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .grid-theme {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .option-card {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 14px 10px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+
+    .option-card:hover {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: rgba(56, 189, 248, 0.4);
+      transform: translateY(-2px);
+    }
+
+    .option-card.selected {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: #38bdf8;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .card-desc {
+      font-size: 10px;
+      color: #94a3b8;
+      line-height: 1.3;
+    }
+
+    .theme-icon {
+      font-size: 26px;
+      margin-bottom: 2px;
+    }
+
+    .tag-recommended {
+      position: absolute;
+      top: -8px;
+      right: 8px;
+      background: #22c55e;
+      color: #052e16;
+      font-size: 8px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    /* Save & Start button */
+    .action-wrap {
+      margin-top: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-save {
+      width: 100%;
+      max-width: 340px;
+      padding: 14px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      background: linear-gradient(135deg, #38bdf8 0%, #22c55e 100%);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(56, 189, 248, 0.35);
+      transition: all 0.2s ease;
+      letter-spacing: 0.5px;
+    }
+
+    .btn-save:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(56, 189, 248, 0.45);
+    }
+
+    .btn-save:active {
+      transform: translateY(0);
+    }
+
+    /* Success Card */
+    .success-card {
+      display: none;
+      text-align: center;
+      padding: 30px 10px;
+      animation: fadeIn 0.4s ease-out forwards;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .success-icon {
+      font-size: 54px;
+      margin-bottom: 16px;
+    }
+
+    .success-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: #22c55e;
+      margin-bottom: 8px;
+    }
+
+    .success-desc {
+      color: #94a3b8;
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+
+    .btn-close {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 10px 24px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-close:hover {
+      background: #334155;
+    }
+
+    @media (max-width: 580px) {
+      .container { padding: 24px 16px; }
+      .grid-options { grid-template-columns: repeat(2, 1fr); }
+      .grid-theme { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div id="setup-form">
+      <div class="header">
+        <div class="logo-badge">
+          <img src="assets/icon48.png" alt="Tab Battle Royale Icon">
+        </div>
+        <h1>Welcome to Tab Battle Royale</h1>
+        <p class="subtitle">Set your tab limits, neglect timeout, and preferred visual mode before we start.</p>
+      </div>
+
+      <!-- Step 1: Tab Expiration Duration -->
+      <div class="step-section">
+        <div class="step-title">
+          <span class="step-number">1</span>
+          <span>Tab Neglect Timeout (Lifespan Over Limit)</span>
+        </div>
+        <div class="grid-options" id="timeout-options">
+          <div class="option-card selected" data-val="60">
+            <span class="tag-recommended">Default</span>
+            <span class="card-title">1 Hour</span>
+            <span class="card-desc">Standard purge for unshielded tabs</span>
+          </div>
+          <div class="option-card" data-val="120">
+            <span class="card-title">2 Hours</span>
+            <span class="card-desc">Balanced lifespan for daily browsing</span>
+          </div>
+          <div class="option-card" data-val="360">
+            <span class="card-title">6 Hours</span>
+            <span class="card-desc">Generous full-workday buffer</span>
+          </div>
+          <div class="option-card" data-val="1440">
+            <span class="card-title">24 Hours</span>
+            <span class="card-desc">Relaxed: tabs survive until tomorrow</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Safe Tab Limit -->
+      <div class="step-section">
+        <div class="step-title">
+          <span class="step-number">2</span>
+          <span>Safe Tab Limit (Free Zone)</span>
+        </div>
+        <div class="grid-options" id="limit-options">
+          <div class="option-card" data-val="5">
+            <span class="card-title">5 Tabs</span>
+            <span class="card-desc">Hyper-focused minimal workspace</span>
+          </div>
+          <div class="option-card" data-val="8">
+            <span class="card-title">8 Tabs</span>
+            <span class="card-desc">Focused research & multitasking</span>
+          </div>
+          <div class="option-card" data-val="12">
+            <span class="card-title">12 Tabs</span>
+            <span class="card-desc">Comfortable multi-project limit</span>
+          </div>
+          <div class="option-card selected" data-val="20">
+            <span class="tag-recommended">Default</span>
+            <span class="card-title">20 Tabs</span>
+            <span class="card-desc">Generous buffer for tab hoarders</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: UI Theme -->
+      <div class="step-section">
+        <div class="step-title">
+          <span class="step-number">3</span>
+          <span>UI Experience & Theme</span>
+        </div>
+        <div class="grid-theme" id="theme-options">
+          <div class="option-card selected" data-val="monster">
+            <span class="tag-recommended">Fun</span>
+            <div class="theme-icon">👾</div>
+            <span class="card-title">Monster Mode</span>
+            <span class="card-desc">Tamagotchi pixel monster HUD, health bars, and VIP vs Snack banner.</span>
+          </div>
+          <div class="option-card" data-val="minimal">
+            <div class="theme-icon">🪟</div>
+            <span class="card-title">Minimal Mode</span>
+            <span class="card-desc">Clean modern glassmorphism toast & discreet corner counter. No monsters.</span>
+          </div>
+          <div class="option-card" data-val="zen">
+            <div class="theme-icon">🧘</div>
+            <span class="card-title">Zen Mode</span>
+            <span class="card-desc">Zero webpage overlays. Silent auto-close with 1-click Graveyard recovery in popup.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div class="action-wrap">
+        <button id="btn-save-start" class="btn-save">Save & Start Browsing 🚀</button>
+      </div>
+    </div>
+
+    <!-- Success View -->
+    <div id="success-view" class="success-card">
+      <div class="success-icon">✨</div>
+      <h2 class="success-title">You're All Set!</h2>
+      <p class="success-desc">
+        Your settings have been saved. Protected tabs will always remain safe, while neglected tabs beyond your limit will automatically retire to the Graveyard for easy one-click recovery.
+      </p>
+      <button id="btn-done" class="btn-close">Close Setup & Return to Browsing</button>
+    </div>
+  </div>
+
+  <script src="onboarding.js"></script>
+</body>
+</html>
