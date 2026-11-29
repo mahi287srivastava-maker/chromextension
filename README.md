@@ -43,4 +43,4 @@
 
 ## 🤝 Feedback & Ideas
 
-This is an early build of **Tab Battle Royale**, and feedback is always welcome. If you spot a bug, want a tweak, or have a feature idea in mind, open an Issue or send a message on LinkedIn.
+This is an early build of **Tab Battle Royale**, and feedback is always welcome. If you spot a bug, want a tweak, or have a feature idea in mind, open an Issue or send a message on LinkedIn.(https://www.linkedin.com/in/mahi-srivastava-5b8a55234/)
