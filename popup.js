@@ -117,6 +117,19 @@ document.addEventListener("DOMContentLoaded", () => {
   const graveyardListEl = document.getElementById("graveyard-list");
   const graveyardEmptyEl = document.getElementById("graveyard-empty");
   const btnClearGraveyard = document.getElementById("btn-clear-graveyard");
+  const closedShieldedSection = document.getElementById("closed-shielded-section");
+  const closedShieldedListEl = document.getElementById("closed-shielded-list");
+  const countClosedShieldedEl = document.getElementById("count-closed-shielded");
+  const btnClearClosedShielded = document.getElementById("btn-clear-closed-shielded");
+  const devouredSection = document.getElementById("devoured-section");
+  const devouredSubEmpty = document.getElementById("devoured-sub-empty");
+
+  // Last Chrome Session Recovery Banner Elements
+  const sessionRecoveryBanner = document.getElementById("session-recovery-banner");
+  const sessionRecoveryCount = document.getElementById("session-recovery-count");
+  const sessionRecoveryList = document.getElementById("session-recovery-list");
+  const btnRestoreAllSession = document.getElementById("btn-restore-all-session");
+  const btnDismissSession = document.getElementById("btn-dismiss-session");
 
   // Searches Elements
   const countSearchesEl = document.getElementById("count-searches");
@@ -163,9 +176,85 @@ document.addEventListener("DOMContentLoaded", () => {
     return `${Math.floor(hours / 24)}d ago`;
   }
 
-  function escapeHtml(str) {
-    if (!str) return "";
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  function createIconImg(iconSrc) {
+    const img = document.createElement("img");
+    img.className = "tab-icon";
+    img.src = iconSrc || "assets/icon16.png";
+    img.addEventListener("error", () => {
+      if (!img.dataset.fallbackApplied) {
+        img.dataset.fallbackApplied = "1";
+        img.src = "assets/icon16.png";
+      }
+    });
+    return img;
+  }
+
+  function createTabItemRow({
+    containerClass = "item-card",
+    iconSrc,
+    title,
+    subtitle,
+    badgeText = "",
+    leftTitle = "",
+    onLeftClick = null,
+    buttonText,
+    buttonClass = "btn-action btn-restore",
+    onButtonClick
+  }) {
+    const card = document.createElement("div");
+    card.className = containerClass;
+
+    const left = document.createElement("div");
+    left.className = "item-left";
+    if (leftTitle) left.title = leftTitle;
+    if (typeof onLeftClick === "function") {
+      left.addEventListener("click", onLeftClick);
+    }
+
+    left.appendChild(createIconImg(iconSrc));
+
+    const info = document.createElement("div");
+    info.className = "tab-info-text";
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "tab-title";
+    if (badgeText) {
+      const badge = document.createElement("span");
+      badge.className = "vip-shield-badge";
+      badge.textContent = badgeText;
+      titleEl.appendChild(badge);
+    }
+    titleEl.appendChild(document.createTextNode(title || "Untitled Tab"));
+
+    const subEl = document.createElement("span");
+    subEl.className = "tab-subtitle";
+    subEl.textContent = subtitle || "";
+
+    info.appendChild(titleEl);
+    info.appendChild(subEl);
+    left.appendChild(info);
+
+    const actionBtn = document.createElement("button");
+    actionBtn.className = buttonClass;
+    actionBtn.textContent = buttonText;
+    actionBtn.addEventListener("click", onButtonClick);
+
+    card.appendChild(left);
+    card.appendChild(actionBtn);
+    return card;
+  }
+
+  function safeSendMessage(message, callback) {
+    try {
+      chrome.runtime.sendMessage(message, (response) => {
+        if (chrome.runtime.lastError) {
+          return;
+        }
+        if (typeof callback === "function") {
+          callback(response);
+        }
+      });
+    } catch (e) {}
   }
 
   // ── Render Searches List ─────────────────────────────────────────────────
@@ -179,7 +268,7 @@ document.addEventListener("DOMContentLoaded", () => {
              (s.engine && s.engine.toLowerCase().includes(filter));
     });
 
-    searchHistoryListEl.innerHTML = "";
+    searchHistoryListEl.replaceChildren();
 
     if (filtered.length === 0) {
       if (searchesEmptyEl) searchesEmptyEl.style.display = "flex";
@@ -193,37 +282,69 @@ document.addEventListener("DOMContentLoaded", () => {
         const engineClass = `engine-${engine.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
         const timeAgo = formatTimeAgo(item.timestamp);
 
-        card.innerHTML = `
-          <div class="item-left" title="Click to open search">
-            <span class="engine-badge ${escapeHtml(engineClass)}">${escapeHtml(engine)}</span>
-            <div class="tab-info-text">
-              <span class="tab-title">"${escapeHtml(item.query)}"</span>
-              <span class="tab-subtitle">${escapeHtml(timeAgo)}</span>
-            </div>
-          </div>
-          <div style="display: flex; gap: 4px; align-items: center;">
-            <button class="btn-action btn-restore btn-re-search">Search</button>
-            <button class="btn-action btn-del-search" title="Remove" style="background: transparent; color: #64748b; border: none; padding: 2px 5px; font-size: 13px; cursor: pointer;">✕</button>
-          </div>
-        `;
-
-        card.querySelector(".item-left").addEventListener("click", () => {
+        const left = document.createElement("div");
+        left.className = "item-left";
+        left.title = "Click to open search";
+        left.addEventListener("click", () => {
           chrome.tabs.create({ url: item.url });
         });
 
-        card.querySelector(".btn-re-search").addEventListener("click", (e) => {
+        const badge = document.createElement("span");
+        badge.className = `engine-badge ${engineClass}`;
+        badge.textContent = engine;
+
+        const info = document.createElement("div");
+        info.className = "tab-info-text";
+
+        const titleEl = document.createElement("span");
+        titleEl.className = "tab-title";
+        titleEl.textContent = `"${item.query || ""}"`;
+
+        const subEl = document.createElement("span");
+        subEl.className = "tab-subtitle";
+        subEl.textContent = timeAgo;
+
+        info.appendChild(titleEl);
+        info.appendChild(subEl);
+        left.appendChild(badge);
+        left.appendChild(info);
+
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.gap = "4px";
+        actions.style.alignItems = "center";
+
+        const searchBtn = document.createElement("button");
+        searchBtn.className = "btn-action btn-restore btn-re-search";
+        searchBtn.textContent = "Search";
+        searchBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           chrome.tabs.create({ url: item.url });
         });
 
-        card.querySelector(".btn-del-search").addEventListener("click", (e) => {
+        const delBtn = document.createElement("button");
+        delBtn.className = "btn-action btn-del-search";
+        delBtn.title = "Remove";
+        delBtn.textContent = "✕";
+        delBtn.style.background = "transparent";
+        delBtn.style.color = "#64748b";
+        delBtn.style.border = "none";
+        delBtn.style.padding = "2px 5px";
+        delBtn.style.fontSize = "13px";
+        delBtn.style.cursor = "pointer";
+        delBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          chrome.runtime.sendMessage({
+          safeSendMessage({
             type: "DELETE_SEARCH_ENTRY",
             payload: { searchId: item.id }
           }, () => refreshData());
         });
 
+        actions.appendChild(searchBtn);
+        actions.appendChild(delBtn);
+
+        card.appendChild(left);
+        card.appendChild(actions);
         searchHistoryListEl.appendChild(card);
       });
     }
@@ -233,7 +354,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderState(data) {
     if (!data) return;
-    const { allTabs, graveyard, searchHistory, settings, monster, tabCount } = data;
+    const {
+      allTabs,
+      graveyard,
+      closedShieldedTabs,
+      lastClosedChromeShieldedTabs,
+      searchHistory,
+      settings,
+      monster,
+      tabCount
+    } = data;
     if (settings) currentSettings = settings;
     cachedSearchHistory = searchHistory || [];
 
@@ -292,87 +422,144 @@ document.addEventListener("DOMContentLoaded", () => {
     // 3. VIP Tabs
     const vipTabs = (allTabs || []).filter(t => t.isVip);
     countVipEl.textContent = vipTabs.length;
-    vipListEl.innerHTML = "";
+    vipListEl.replaceChildren();
 
     if (vipTabs.length === 0) {
       vipEmptyEl.style.display = "flex";
     } else {
       vipEmptyEl.style.display = "none";
       vipTabs.forEach(tab => {
-        const card = document.createElement("div");
-        card.className = "item-card";
-
-        const iconSrc = tab.favIconUrl || "assets/icon16.png";
-        const title = tab.title || "Untitled Tab";
         let domain = "";
         try {
           if (tab.url) domain = new URL(tab.url).hostname;
         } catch (e) {}
 
-        card.innerHTML = `
-          <div class="item-left" title="Click to jump to tab">
-            <img class="tab-icon" src="${escapeHtml(iconSrc)}" onerror="this.src='assets/icon16.png'" />
-            <div class="tab-info-text">
-              <span class="tab-title">${escapeHtml(title)}</span>
-              <span class="tab-subtitle">${escapeHtml(domain || tab.url || "")}</span>
-            </div>
-          </div>
-          <button class="btn-action btn-unshield" data-tab-id="${tab.tabId}">Unshield</button>
-        `;
-
-        card.querySelector(".item-left").addEventListener("click", () => {
-          chrome.tabs.update(tab.tabId, { active: true });
+        const card = createTabItemRow({
+          iconSrc: tab.favIconUrl,
+          title: tab.title || "Untitled Tab",
+          subtitle: domain || tab.url || "",
+          leftTitle: "Click to jump to tab",
+          onLeftClick: () => chrome.tabs.update(tab.tabId, { active: true }),
+          buttonText: "Unshield",
+          buttonClass: "btn-action btn-unshield",
+          onButtonClick: (e) => {
+            e.stopPropagation();
+            safeSendMessage({
+              type: "SET_TAB_VIP",
+              payload: { tabId: tab.tabId, isVip: false }
+            }, () => refreshData());
+          }
         });
-
-        card.querySelector(".btn-unshield").addEventListener("click", (e) => {
-          e.stopPropagation();
-          chrome.runtime.sendMessage({
-            type: "SET_TAB_VIP",
-            payload: { tabId: tab.tabId, isVip: false }
-          }, () => refreshData());
-        });
-
         vipListEl.appendChild(card);
       });
     }
 
-    // 4. Graveyard
-    const graves = graveyard || [];
-    countGraveyardEl.textContent = graves.length;
-    graveyardListEl.innerHTML = "";
+    // 3.5 Last Chrome Session's Shielded Tabs Recovery Banner
+    const lastClosedVip = lastClosedChromeShieldedTabs || [];
+    if (sessionRecoveryBanner && sessionRecoveryList) {
+      if (lastClosedVip.length === 0) {
+        sessionRecoveryBanner.style.display = "none";
+        sessionRecoveryList.replaceChildren();
+      } else {
+        sessionRecoveryBanner.style.display = "flex";
+        if (sessionRecoveryCount) sessionRecoveryCount.textContent = lastClosedVip.length;
+        sessionRecoveryList.replaceChildren();
 
-    if (graves.length === 0) {
+        lastClosedVip.forEach(item => {
+          let domain = "";
+          try {
+            if (item.url) domain = new URL(item.url).hostname;
+          } catch (e) {}
+
+          const row = createTabItemRow({
+            containerClass: "session-recovery-row",
+            iconSrc: item.favIconUrl,
+            title: item.title || "Untitled Tab",
+            subtitle: domain || item.url || "",
+            leftTitle: item.url || item.title || "",
+            buttonText: "Restore",
+            buttonClass: "btn-action btn-restore btn-restore-session-tab",
+            onButtonClick: () => {
+              safeSendMessage({
+                type: "RESTORE_LAST_CHROME_SHIELDED_TAB",
+                payload: { id: item.id }
+              }, () => refreshData());
+            }
+          });
+          sessionRecoveryList.appendChild(row);
+        });
+      }
+    }
+
+    // 4. Graveyard ("Shielded, but Closed" + Devoured Tabs)
+    const closedShielded = closedShieldedTabs || [];
+    const graves = graveyard || [];
+    countGraveyardEl.textContent = graves.length + closedShielded.length;
+
+    if (closedShieldedListEl) closedShieldedListEl.replaceChildren();
+    graveyardListEl.replaceChildren();
+
+    const hasAnyGraveyard = closedShielded.length > 0 || graves.length > 0;
+    if (!hasAnyGraveyard) {
       graveyardEmptyEl.style.display = "flex";
+      if (closedShieldedSection) closedShieldedSection.style.display = "none";
+      if (devouredSection) devouredSection.style.display = "none";
     } else {
       graveyardEmptyEl.style.display = "none";
-      graves.forEach(item => {
-        const card = document.createElement("div");
-        card.className = "item-card";
+      if (devouredSection) devouredSection.style.display = "block";
 
-        const iconSrc = item.favIconUrl || "assets/icon16.png";
-        const title = item.title || "Untitled Tab";
-        const timeAgo = formatTimeAgo(item.eatenAt);
+      // 4a. Shielded, but Closed
+      if (closedShieldedSection && closedShieldedListEl) {
+        if (closedShielded.length === 0) {
+          closedShieldedSection.style.display = "none";
+        } else {
+          closedShieldedSection.style.display = "block";
+          if (countClosedShieldedEl) countClosedShieldedEl.textContent = closedShielded.length;
 
-        card.innerHTML = `
-          <div class="item-left">
-            <img class="tab-icon" src="${escapeHtml(iconSrc)}" onerror="this.src='assets/icon16.png'" />
-            <div class="tab-info-text">
-              <span class="tab-title">${escapeHtml(title)}</span>
-              <span class="tab-subtitle">${escapeHtml(timeAgo)} • Devoured</span>
-            </div>
-          </div>
-          <button class="btn-action btn-restore" data-grave-id="${item.id}">⚡ Restore</button>
-        `;
+          closedShielded.forEach(item => {
+            const card = createTabItemRow({
+              containerClass: "item-card vip-shield-card",
+              iconSrc: item.favIconUrl,
+              title: item.title || "Untitled Tab",
+              subtitle: `${formatTimeAgo(item.closedAt)} • Closed manually`,
+              badgeText: "🛡️ VIP Shield",
+              leftTitle: item.url || item.title || "",
+              buttonText: "⚡ Restore",
+              buttonClass: "btn-action btn-restore btn-restore-closed-vip",
+              onButtonClick: () => {
+                safeSendMessage({
+                  type: "RESTORE_CLOSED_SHIELDED_TAB",
+                  payload: { id: item.id }
+                }, () => refreshData());
+              }
+            });
+            closedShieldedListEl.appendChild(card);
+          });
+        }
+      }
 
-        card.querySelector(".btn-restore").addEventListener("click", () => {
-          chrome.runtime.sendMessage({
-            type: "RESTORE_TAB",
-            payload: { graveyardId: item.id }
-          }, () => refreshData());
+      // 4b. Devoured Tabs
+      if (graves.length === 0) {
+        if (devouredSubEmpty) devouredSubEmpty.style.display = "block";
+      } else {
+        if (devouredSubEmpty) devouredSubEmpty.style.display = "none";
+        graves.forEach(item => {
+          const card = createTabItemRow({
+            iconSrc: item.favIconUrl,
+            title: item.title || "Untitled Tab",
+            subtitle: `${formatTimeAgo(item.eatenAt)} • Devoured`,
+            buttonText: "⚡ Restore",
+            buttonClass: "btn-action btn-restore",
+            onButtonClick: () => {
+              safeSendMessage({
+                type: "RESTORE_TAB",
+                payload: { graveyardId: item.id }
+              }, () => refreshData());
+            }
+          });
+          graveyardListEl.appendChild(card);
         });
-
-        graveyardListEl.appendChild(card);
-      });
+      }
     }
 
     // 5. Non-Important Searches History
@@ -383,7 +570,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ── Data Fetching ────────────────────────────────────────────────────────
 
   function refreshData() {
-    chrome.runtime.sendMessage({ type: "GET_STATUS" }, (response) => {
+    safeSendMessage({ type: "GET_STATUS" }, (response) => {
       if (response && response.success) {
         renderState(response);
       }
@@ -396,7 +583,7 @@ document.addEventListener("DOMContentLoaded", () => {
   btnShieldCurrent.addEventListener("click", async () => {
     const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (activeTab) {
-      chrome.runtime.sendMessage({
+      safeSendMessage({
         type: "SET_TAB_VIP",
         payload: { tabId: activeTab.id, isVip: true }
       }, () => refreshData());
@@ -406,7 +593,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Limit - and + buttons
   btnDecreaseLimit.addEventListener("click", () => {
     const newLimit = Math.max(1, currentSettings.safeTabLimit - 1);
-    chrome.runtime.sendMessage({
+    safeSendMessage({
       type: "UPDATE_SETTINGS",
       payload: { settings: { safeTabLimit: newLimit } }
     }, () => refreshData());
@@ -414,7 +601,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   btnIncreaseLimit.addEventListener("click", () => {
     const newLimit = currentSettings.safeTabLimit + 1;
-    chrome.runtime.sendMessage({
+    safeSendMessage({
       type: "UPDATE_SETTINGS",
       payload: { settings: { safeTabLimit: newLimit } }
     }, () => refreshData());
@@ -424,7 +611,7 @@ document.addEventListener("DOMContentLoaded", () => {
   themePills.forEach(p => {
     p.addEventListener("click", () => {
       const theme = p.getAttribute("data-theme");
-      chrome.runtime.sendMessage({
+      safeSendMessage({
         type: "UPDATE_SETTINGS",
         payload: { settings: { theme } }
       }, () => refreshData());
@@ -435,7 +622,7 @@ document.addEventListener("DOMContentLoaded", () => {
   timeoutPills.forEach(p => {
     p.addEventListener("click", () => {
       const min = parseInt(p.getAttribute("data-min"), 10);
-      chrome.runtime.sendMessage({
+      safeSendMessage({
         type: "UPDATE_SETTINGS",
         payload: { settings: { timeoutMinutes: min } }
       }, () => refreshData());
@@ -446,7 +633,7 @@ document.addEventListener("DOMContentLoaded", () => {
   limitPills.forEach(p => {
     p.addEventListener("click", () => {
       const limit = parseInt(p.getAttribute("data-limit"), 10);
-      chrome.runtime.sendMessage({
+      safeSendMessage({
         type: "UPDATE_SETTINGS",
         payload: { settings: { safeTabLimit: limit } }
       }, () => refreshData());
@@ -471,13 +658,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Clear Graveyard
   btnClearGraveyard.addEventListener("click", () => {
-    chrome.runtime.sendMessage({ type: "CLEAR_GRAVEYARD" }, () => refreshData());
+    safeSendMessage({ type: "CLEAR_GRAVEYARD" }, () => refreshData());
   });
+
+  // Clear Shielded, but Closed
+  if (btnClearClosedShielded) {
+    btnClearClosedShielded.addEventListener("click", () => {
+      safeSendMessage({ type: "CLEAR_CLOSED_SHIELDED_TABS" }, () => refreshData());
+    });
+  }
+
+  // Restore All / Dismiss Last Chrome Session's Shielded Tabs
+  if (btnRestoreAllSession) {
+    btnRestoreAllSession.addEventListener("click", () => {
+      safeSendMessage({ type: "RESTORE_ALL_LAST_CHROME_SHIELDED" }, () => refreshData());
+    });
+  }
+
+  if (btnDismissSession) {
+    btnDismissSession.addEventListener("click", () => {
+      safeSendMessage({ type: "DISMISS_LAST_CHROME_SHIELDED" }, () => refreshData());
+    });
+  }
 
   // Clear Searches History
   if (btnClearSearches) {
     btnClearSearches.addEventListener("click", () => {
-      chrome.runtime.sendMessage({ type: "CLEAR_SEARCH_HISTORY" }, () => refreshData());
+      safeSendMessage({ type: "CLEAR_SEARCH_HISTORY" }, () => refreshData());
     });
   }
 
@@ -490,7 +697,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Manual Devour
   btnManualDevour.addEventListener("click", () => {
-    chrome.runtime.sendMessage({ type: "DEVOUR_NOW" }, (res) => {
+    safeSendMessage({ type: "DEVOUR_NOW" }, (res) => {
       if (res && res.devoured) {
         alert(`Devoured: "${res.devoured}"! It has been moved to the Graveyard.`);
       } else if (res && res.message) {

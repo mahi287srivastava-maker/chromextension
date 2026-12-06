@@ -80,14 +80,71 @@ function extractSearchQuery(urlStr) {
 
 // ── State Helper Functions ──────────────────────────────────────────────
 
+const STORAGE_KEYS = [
+  "tabData",
+  "graveyard",
+  "searchHistory",
+  "settings",
+  "monster",
+  "closedShieldedTabs",
+  "activeShieldedSession",
+  "lastClosedChromeShieldedTabs",
+  "sessionStartedAt"
+];
+
+const CLOSED_SHIELDED_CAP = 15;
+
+// Serialize read-modify-write operations to avoid race conditions when
+// multiple tab events fire concurrently (e.g., closing a browser window).
+let stateQueue = Promise.resolve();
+function enqueueStateTask(taskFn) {
+  const next = stateQueue.then(taskFn, taskFn);
+  stateQueue = next.catch(() => {});
+  return next;
+}
+
+// Track URLs being restored as VIP so onCreated preserves isVip immediately.
+const pendingVipRestoreUrls = new Map();
+function markPendingVipUrl(url) {
+  if (!url) return;
+  pendingVipRestoreUrls.set(url, (pendingVipRestoreUrls.get(url) || 0) + 1);
+}
+function consumePendingVipUrl(url) {
+  if (!url) return false;
+  const count = pendingVipRestoreUrls.get(url) || 0;
+  if (count <= 0) return false;
+  if (count === 1) pendingVipRestoreUrls.delete(url);
+  else pendingVipRestoreUrls.set(url, count - 1);
+  return true;
+}
+
+function buildActiveShieldedSession(tabData) {
+  const now = Date.now();
+  return Object.values(tabData || {})
+    .filter(entry => entry && entry.isVip)
+    .map(entry => ({
+      tabId: entry.tabId,
+      url: entry.url || "",
+      title: entry.title || "Untitled Tab",
+      favIconUrl: entry.favIconUrl || "",
+      updatedAt: now
+    }));
+}
+
+function getMissingShieldedTabs(savedTabs, openTabs) {
+  const openUrls = new Set(
+    (openTabs || [])
+      .map(t => (t.url || t.pendingUrl || "").trim())
+      .filter(Boolean)
+  );
+  return (savedTabs || []).filter(item => {
+    const url = (item && item.url ? item.url : "").trim();
+    return url && !openUrls.has(url);
+  });
+}
+
 async function getStoredData() {
-  const data = await chrome.storage.local.get([
-    "tabData",
-    "graveyard",
-    "searchHistory",
-    "settings",
-    "monster"
-  ]);
+  const data = await chrome.storage.local.get(STORAGE_KEYS);
 
   let settings = data.settings;
   if (!settings) {
@@ -102,7 +159,11 @@ async function getStoredData() {
     graveyard: data.graveyard || [],
     searchHistory: data.searchHistory || [],
     settings,
-    monster: { ...DEFAULT_MONSTER, ...(data.monster || {}) }
+    monster: { ...DEFAULT_MONSTER, ...(data.monster || {}) },
+    closedShieldedTabs: Array.isArray(data.closedShieldedTabs) ? data.closedShieldedTabs : [],
+    activeShieldedSession: Array.isArray(data.activeShieldedSession) ? data.activeShieldedSession : [],
+    lastClosedChromeShieldedTabs: Array.isArray(data.lastClosedChromeShieldedTabs) ? data.lastClosedChromeShieldedTabs : [],
+    sessionStartedAt: typeof data.sessionStartedAt === "number" ? data.sessionStartedAt : 0
   };
 }
 
@@ -128,11 +189,9 @@ async function syncTabs() {
   const openTabs = await chrome.tabs.query({});
   const activeIds = new Set(openTabs.map(t => t.id.toString()));
 
-  let tabDataChanged = false;
   for (const id in tabData) {
     if (!activeIds.has(id)) {
       delete tabData[id];
-      tabDataChanged = true;
     }
   }
 
@@ -152,31 +211,28 @@ async function syncTabs() {
         createdAt: now,
         lastActive: tab.active ? now : now - 1000
       };
-      tabDataChanged = true;
     } else {
       if (tab.title && tabData[id].title !== tab.title) {
         tabData[id].title = tab.title;
-        tabDataChanged = true;
       }
       if (tab.url && tabData[id].url !== tab.url) {
         tabData[id].url = tab.url;
-        tabDataChanged = true;
       }
       if (tab.favIconUrl && tabData[id].favIconUrl !== tab.favIconUrl) {
         tabData[id].favIconUrl = tab.favIconUrl;
-        tabDataChanged = true;
       }
     }
   }
 
+  const activeShieldedSession = buildActiveShieldedSession(tabData);
   monster.mood = calculateMonsterMood(openTabs.length, settings.safeTabLimit);
 
-  await saveStoredData({ tabData, graveyard, searchHistory, settings, monster });
-  return { tabData, graveyard, searchHistory, settings, monster, tabCount: openTabs.length };
+  await saveStoredData({ tabData, graveyard, searchHistory, settings, monster, activeShieldedSession });
+  return { tabData, graveyard, searchHistory, settings, monster, activeShieldedSession, tabCount: openTabs.length };
 }
 
 async function broadcastState() {
-  const { tabData, settings, monster, graveyard, searchHistory } = await getStoredData();
+  const { tabData, settings, monster, graveyard, searchHistory, closedShieldedTabs } = await getStoredData();
   const openTabs = await chrome.tabs.query({});
   const tabCount = openTabs.length;
 
@@ -198,6 +254,7 @@ async function broadcastState() {
         settings,
         monster,
         graveyardCount: graveyard.length,
+        closedShieldedCount: closedShieldedTabs.length,
         searchCount: searchHistory.length
       }
     }).catch(() => {});
@@ -288,118 +345,199 @@ async function processMonsterCycle() {
 
 // ── Tab Lifecycle Listeners ──────────────────────────────────────────────
 
-chrome.tabs.onCreated.addListener(async (tab) => {
-  const { tabData, graveyard, searchHistory, settings, monster } = await getStoredData();
-  const id = tab.id.toString();
-  const now = Date.now();
-
-  tabData[id] = {
-    tabId: tab.id,
-    url: tab.url || "",
-    title: tab.title || "New Tab",
-    favIconUrl: tab.favIconUrl || "",
-    health: 100,
-    maxHealth: 100,
-    isVip: false,
-    promptDismissed: false,
-    createdAt: now,
-    lastActive: now
-  };
-
-  const allTabs = await chrome.tabs.query({});
-  monster.mood = calculateMonsterMood(allTabs.length, settings.safeTabLimit);
-
-  await saveStoredData({ tabData, graveyard, searchHistory, settings, monster });
-  await broadcastState();
-});
-
-chrome.tabs.onActivated.addListener(async (activeInfo) => {
-  const { tabData, graveyard, searchHistory, settings, monster } = await getStoredData();
-  const id = activeInfo.tabId.toString();
-
-  if (tabData[id]) {
-    tabData[id].health = 100;
-    tabData[id].lastActive = Date.now();
-    await saveStoredData({ tabData, graveyard, searchHistory, settings, monster });
-  }
-
-  await broadcastState();
-});
-
-chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  if (changeInfo.status === "complete" || changeInfo.title || changeInfo.url) {
+chrome.tabs.onCreated.addListener((tab) => {
+  enqueueStateTask(async () => {
     const { tabData, graveyard, searchHistory, settings, monster } = await getStoredData();
-    const id = tabId.toString();
+    const id = tab.id.toString();
+    const now = Date.now();
+    const candidateUrl = tab.pendingUrl || tab.url || "";
+    const restoreAsVip = consumePendingVipUrl(candidateUrl);
 
     if (!tabData[id]) {
       tabData[id] = {
         tabId: tab.id,
-        url: tab.url || "",
+        url: tab.url || tab.pendingUrl || "",
         title: tab.title || "New Tab",
         favIconUrl: tab.favIconUrl || "",
         health: 100,
         maxHealth: 100,
-        isVip: false,
-        promptDismissed: false,
-        createdAt: Date.now(),
-        lastActive: Date.now()
+        isVip: restoreAsVip,
+        promptDismissed: restoreAsVip,
+        createdAt: now,
+        lastActive: now
       };
-    } else {
-      if (tab.title) tabData[id].title = tab.title;
-      if (tab.url) tabData[id].url = tab.url;
-      if (tab.favIconUrl) tabData[id].favIconUrl = tab.favIconUrl;
+    } else if (restoreAsVip) {
+      tabData[id].isVip = true;
+      tabData[id].promptDismissed = true;
+      tabData[id].health = 100;
     }
 
-    // Capture non-important tab searches (Google, YouTube, DuckDuckGo, Reddit, etc.)
-    if (tab.url && !tabData[id].isVip) {
-      const searchInfo = extractSearchQuery(tab.url);
-      if (searchInfo) {
-        const existingIdx = searchHistory.findIndex(
-          s => s.query.toLowerCase() === searchInfo.query.toLowerCase() && s.engine === searchInfo.engine
-        );
-        if (existingIdx !== -1) {
-          searchHistory[existingIdx].timestamp = Date.now();
-          searchHistory[existingIdx].url = searchInfo.url;
-          if (tab.title) searchHistory[existingIdx].tabTitle = tab.title;
-        } else {
-          searchHistory.unshift({
-            id: "search_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-            query: searchInfo.query,
-            engine: searchInfo.engine,
-            url: searchInfo.url,
-            tabTitle: tab.title || searchInfo.query,
-            timestamp: Date.now()
-          });
-          if (searchHistory.length > 100) searchHistory.pop();
+    const allTabs = await chrome.tabs.query({});
+    monster.mood = calculateMonsterMood(allTabs.length, settings.safeTabLimit);
+    const activeShieldedSession = buildActiveShieldedSession(tabData);
+
+    await saveStoredData({ tabData, graveyard, searchHistory, settings, monster, activeShieldedSession });
+    await broadcastState();
+  });
+});
+
+chrome.tabs.onActivated.addListener((activeInfo) => {
+  enqueueStateTask(async () => {
+    const { tabData, graveyard, searchHistory, settings, monster } = await getStoredData();
+    const id = activeInfo.tabId.toString();
+
+    if (tabData[id]) {
+      tabData[id].health = 100;
+      tabData[id].lastActive = Date.now();
+      await saveStoredData({ tabData, graveyard, searchHistory, settings, monster });
+    }
+
+    await broadcastState();
+  });
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.status === "complete" || changeInfo.title || changeInfo.url || changeInfo.favIconUrl) {
+    enqueueStateTask(async () => {
+      const { tabData, graveyard, searchHistory, settings, monster } = await getStoredData();
+      const id = tabId.toString();
+
+      if (!tabData[id]) {
+        tabData[id] = {
+          tabId: tab.id,
+          url: tab.url || "",
+          title: tab.title || "New Tab",
+          favIconUrl: tab.favIconUrl || "",
+          health: 100,
+          maxHealth: 100,
+          isVip: false,
+          promptDismissed: false,
+          createdAt: Date.now(),
+          lastActive: Date.now()
+        };
+      } else {
+        if (tab.title) tabData[id].title = tab.title;
+        if (tab.url) tabData[id].url = tab.url;
+        if (tab.favIconUrl) tabData[id].favIconUrl = tab.favIconUrl;
+      }
+
+      // Capture non-important tab searches (Google, YouTube, DuckDuckGo, Reddit, etc.)
+      if (tab.url && !tabData[id].isVip) {
+        const searchInfo = extractSearchQuery(tab.url);
+        if (searchInfo) {
+          const existingIdx = searchHistory.findIndex(
+            s => s.query.toLowerCase() === searchInfo.query.toLowerCase() && s.engine === searchInfo.engine
+          );
+          if (existingIdx !== -1) {
+            searchHistory[existingIdx].timestamp = Date.now();
+            searchHistory[existingIdx].url = searchInfo.url;
+            if (tab.title) searchHistory[existingIdx].tabTitle = tab.title;
+          } else {
+            searchHistory.unshift({
+              id: "search_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+              query: searchInfo.query,
+              engine: searchInfo.engine,
+              url: searchInfo.url,
+              tabTitle: tab.title || searchInfo.query,
+              timestamp: Date.now()
+            });
+            if (searchHistory.length > 100) searchHistory.pop();
+          }
         }
       }
-    }
 
-    await saveStoredData({ tabData, graveyard, searchHistory, settings, monster });
-    await broadcastState();
+      const activeShieldedSession = buildActiveShieldedSession(tabData);
+      await saveStoredData({ tabData, graveyard, searchHistory, settings, monster, activeShieldedSession });
+      await broadcastState();
+    });
   }
 });
 
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const { tabData, graveyard, searchHistory, settings, monster } = await getStoredData();
-  const id = tabId.toString();
+chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
+  enqueueStateTask(async () => {
+    const {
+      tabData,
+      graveyard,
+      searchHistory,
+      settings,
+      monster,
+      closedShieldedTabs,
+      activeShieldedSession,
+      lastClosedChromeShieldedTabs,
+      sessionStartedAt
+    } = await getStoredData();
+    const id = tabId.toString();
+    const removedEntry = tabData[id];
+    const isWindowClosing = !!(removeInfo && removeInfo.isWindowClosing);
 
-  if (tabData[id]) {
-    delete tabData[id];
-  }
+    let updatedClosedShielded = closedShieldedTabs;
+    let updatedLastClosedChrome = lastClosedChromeShieldedTabs;
+    let updatedActiveSession = activeShieldedSession;
 
-  const remaining = await chrome.tabs.query({});
-  monster.mood = calculateMonsterMood(remaining.length, settings.safeTabLimit);
+    if (removedEntry) {
+      if (removedEntry.isVip) {
+        if (isWindowClosing) {
+          // Window or browser is closing: preserve VIP tab in lastClosedChromeShieldedTabs.
+          const currentSessionEntries = updatedLastClosedChrome.filter(
+            item => (item.closedAt || 0) >= (sessionStartedAt || 0)
+          );
+          const url = (removedEntry.url || "").trim();
+          const deduped = url
+            ? currentSessionEntries.filter(item => (item.url || "").trim() !== url)
+            : currentSessionEntries;
 
-  await saveStoredData({ tabData, graveyard, searchHistory, settings, monster });
-  await broadcastState();
+          deduped.unshift({
+            id: "last_vip_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+            url: removedEntry.url || "",
+            title: removedEntry.title || "Untitled Tab",
+            favIconUrl: removedEntry.favIconUrl || "",
+            closedAt: Date.now()
+          });
+          updatedLastClosedChrome = deduped;
+        } else {
+          // User manually closed a VIP tab: store in closedShieldedTabs (capped at 15).
+          updatedClosedShielded.unshift({
+            id: "closed_vip_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+            tabId: removedEntry.tabId,
+            url: removedEntry.url || "",
+            title: removedEntry.title || "Untitled Tab",
+            favIconUrl: removedEntry.favIconUrl || "",
+            closedAt: Date.now()
+          });
+          if (updatedClosedShielded.length > CLOSED_SHIELDED_CAP) {
+            updatedClosedShielded = updatedClosedShielded.slice(0, CLOSED_SHIELDED_CAP);
+          }
+        }
+      }
+      delete tabData[id];
+    }
+
+    if (!isWindowClosing) {
+      updatedActiveSession = buildActiveShieldedSession(tabData);
+    }
+
+    const remaining = await chrome.tabs.query({});
+    monster.mood = calculateMonsterMood(remaining.length, settings.safeTabLimit);
+
+    await saveStoredData({
+      tabData,
+      graveyard,
+      searchHistory,
+      settings,
+      monster,
+      closedShieldedTabs: updatedClosedShielded,
+      activeShieldedSession: updatedActiveSession,
+      lastClosedChromeShieldedTabs: updatedLastClosedChrome
+    });
+    await broadcastState();
+  });
 });
 
 // ── Alarms & Initialization ──────────────────────────────────────────────
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "MONSTER_HEALTH_TICK") {
-    processMonsterCycle();
+    enqueueStateTask(() => processMonsterCycle());
   }
 });
 
@@ -410,28 +548,133 @@ function setupAlarm() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(async (details) => {
-  setupAlarm();
-  await syncTabs();
-  await broadcastState();
+chrome.runtime.onInstalled.addListener((details) => {
+  enqueueStateTask(async () => {
+    setupAlarm();
+    const { sessionStartedAt } = await getStoredData();
+    if (!sessionStartedAt) {
+      await saveStoredData({ sessionStartedAt: Date.now() });
+    }
+    await syncTabs();
+    await broadcastState();
 
-  if (details.reason === "install") {
-    chrome.tabs.create({ url: "onboarding.html" });
+    if (details.reason === "install") {
+      chrome.tabs.create({ url: "onboarding.html" });
+    }
+  });
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  enqueueStateTask(async () => {
+    setupAlarm();
+    const {
+      tabData,
+      activeShieldedSession,
+      lastClosedChromeShieldedTabs
+    } = await getStoredData();
+    const openTabs = await chrome.tabs.query({});
+
+    // Merge any leftover activeShieldedSession entries (e.g., if Chrome exited abruptly)
+    const knownUrls = new Set(
+      lastClosedChromeShieldedTabs.map(item => (item.url || "").trim()).filter(Boolean)
+    );
+    const mergedLastClosed = [...lastClosedChromeShieldedTabs];
+    for (const entry of activeShieldedSession) {
+      const url = (entry.url || "").trim();
+      if (url && !knownUrls.has(url)) {
+        knownUrls.add(url);
+        mergedLastClosed.push({
+          id: "last_vip_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+          url: entry.url,
+          title: entry.title || "Untitled Tab",
+          favIconUrl: entry.favIconUrl || "",
+          closedAt: entry.updatedAt || Date.now()
+        });
+      }
+    }
+
+    // If Chrome auto-restored any of those URLs on startup, re-apply VIP shield to them
+    const prevVipUrls = new Set(
+      mergedLastClosed.map(item => (item.url || "").trim()).filter(Boolean)
+    );
+    for (const tab of openTabs) {
+      const url = (tab.url || tab.pendingUrl || "").trim();
+      const id = tab.id.toString();
+      if (url && prevVipUrls.has(url)) {
+        if (!tabData[id]) {
+          tabData[id] = {
+            tabId: tab.id,
+            url: tab.url || "",
+            title: tab.title || "New Tab",
+            favIconUrl: tab.favIconUrl || "",
+            health: 100,
+            maxHealth: 100,
+            isVip: true,
+            promptDismissed: true,
+            createdAt: Date.now(),
+            lastActive: Date.now()
+          };
+        } else {
+          tabData[id].isVip = true;
+          tabData[id].promptDismissed = true;
+          tabData[id].health = 100;
+        }
+      }
+    }
+
+    const missingLastClosed = getMissingShieldedTabs(mergedLastClosed, openTabs);
+    await saveStoredData({
+      tabData,
+      lastClosedChromeShieldedTabs: missingLastClosed,
+      sessionStartedAt: Date.now()
+    });
+
+    await syncTabs();
+    await broadcastState();
+  });
+});
+
+// ── Helper for Restoring a VIP-Shielded Tab ──────────────────────────────
+
+async function createRestoredVipTab(entry, tabData) {
+  if (!entry || !entry.url) return null;
+  markPendingVipUrl(entry.url);
+  const createdTab = await chrome.tabs.create({ url: entry.url });
+  if (createdTab && createdTab.id) {
+    const id = createdTab.id.toString();
+    const now = Date.now();
+    tabData[id] = {
+      tabId: createdTab.id,
+      url: createdTab.url || entry.url,
+      title: createdTab.title || entry.title || "Restored Tab",
+      favIconUrl: createdTab.favIconUrl || entry.favIconUrl || "",
+      health: 100,
+      maxHealth: 100,
+      isVip: true,
+      promptDismissed: true,
+      createdAt: now,
+      lastActive: now
+    };
   }
-});
-
-chrome.runtime.onStartup.addListener(async () => {
-  setupAlarm();
-  await syncTabs();
-  await broadcastState();
-});
+  return createdTab;
+}
 
 // ── Message Dispatcher ───────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  (async () => {
-    const { type, payload } = message;
-    const { tabData, graveyard, searchHistory, settings, monster } = await getStoredData();
+  enqueueStateTask(async () => {
+    const type = message && message.type;
+    const payload = (message && message.payload) || {};
+    const {
+      tabData,
+      graveyard,
+      searchHistory,
+      settings,
+      monster,
+      closedShieldedTabs,
+      activeShieldedSession,
+      lastClosedChromeShieldedTabs
+    } = await getStoredData();
     const openTabs = await chrome.tabs.query({});
     const tabCount = openTabs.length;
 
@@ -439,6 +682,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "GET_STATUS": {
         const targetTabId = (sender.tab && sender.tab.id) ? sender.tab.id.toString() : null;
         const currentTab = targetTabId && tabData[targetTabId] ? tabData[targetTabId] : null;
+        const missingLastClosed = getMissingShieldedTabs(lastClosedChromeShieldedTabs, openTabs);
 
         sendResponse({
           success: true,
@@ -448,6 +692,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           settings,
           monster,
           graveyard,
+          closedShieldedTabs: closedShieldedTabs || [],
+          activeShieldedSession: activeShieldedSession || [],
+          lastClosedChromeShieldedTabs: missingLastClosed,
           searchHistory: searchHistory || [],
           allTabs: Object.values(tabData)
         });
@@ -462,7 +709,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (payload.isVip) {
             tabData[targetId].health = 100;
           }
-          await saveStoredData({ tabData, graveyard, searchHistory, settings, monster });
+          const updatedActiveSession = buildActiveShieldedSession(tabData);
+          await saveStoredData({
+            tabData,
+            graveyard,
+            searchHistory,
+            settings,
+            monster,
+            activeShieldedSession: updatedActiveSession
+          });
           await broadcastState();
           sendResponse({ success: true, tabInfo: tabData[targetId] });
         } else {
@@ -495,6 +750,74 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else {
           sendResponse({ success: false, error: "Graveyard entry not found" });
         }
+        break;
+      }
+
+      case "RESTORE_CLOSED_SHIELDED_TAB": {
+        const idx = closedShieldedTabs.findIndex(item => item.id === payload.id);
+        if (idx !== -1) {
+          const entry = closedShieldedTabs.splice(idx, 1)[0];
+          await createRestoredVipTab(entry, tabData);
+          const updatedActiveSession = buildActiveShieldedSession(tabData);
+          await saveStoredData({
+            tabData,
+            closedShieldedTabs,
+            activeShieldedSession: updatedActiveSession
+          });
+          await broadcastState();
+          sendResponse({ success: true, closedShieldedTabs });
+        } else {
+          sendResponse({ success: false, error: "Closed shielded tab entry not found" });
+        }
+        break;
+      }
+
+      case "CLEAR_CLOSED_SHIELDED_TABS": {
+        await saveStoredData({ closedShieldedTabs: [] });
+        await broadcastState();
+        sendResponse({ success: true, closedShieldedTabs: [] });
+        break;
+      }
+
+      case "RESTORE_LAST_CHROME_SHIELDED_TAB": {
+        const idx = lastClosedChromeShieldedTabs.findIndex(item => item.id === payload.id);
+        if (idx !== -1) {
+          const entry = lastClosedChromeShieldedTabs.splice(idx, 1)[0];
+          await createRestoredVipTab(entry, tabData);
+          const updatedActiveSession = buildActiveShieldedSession(tabData);
+          await saveStoredData({
+            tabData,
+            lastClosedChromeShieldedTabs,
+            activeShieldedSession: updatedActiveSession
+          });
+          await broadcastState();
+          sendResponse({ success: true, lastClosedChromeShieldedTabs });
+        } else {
+          sendResponse({ success: false, error: "Last session shielded tab not found" });
+        }
+        break;
+      }
+
+      case "RESTORE_ALL_LAST_CHROME_SHIELDED": {
+        const missing = getMissingShieldedTabs(lastClosedChromeShieldedTabs, openTabs);
+        for (const entry of missing) {
+          await createRestoredVipTab(entry, tabData);
+        }
+        const updatedActiveSession = buildActiveShieldedSession(tabData);
+        await saveStoredData({
+          tabData,
+          lastClosedChromeShieldedTabs: [],
+          activeShieldedSession: updatedActiveSession
+        });
+        await broadcastState();
+        sendResponse({ success: true, restoredCount: missing.length });
+        break;
+      }
+
+      case "DISMISS_LAST_CHROME_SHIELDED": {
+        await saveStoredData({ lastClosedChromeShieldedTabs: [] });
+        await broadcastState();
+        sendResponse({ success: true });
         break;
       }
 
@@ -569,7 +892,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       default:
         sendResponse({ success: false, error: "Unknown action" });
     }
-  })();
+  }).catch(() => {
+    sendResponse({ success: false, error: "Internal error" });
+  });
 
   return true;
 });

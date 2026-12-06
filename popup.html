@@ -401,6 +401,114 @@
     .btn-onboarding-link:hover {
       background: rgba(56, 189, 248, 0.1);
     }
+
+    /* ── Last Chrome Session VIP Recovery Banner ────── */
+    .session-recovery-banner {
+      margin: 10px 12px 0;
+      padding: 9px 10px;
+      background: rgba(234, 179, 8, 0.08);
+      border: 2px solid #eab308;
+      box-shadow: 2px 2px 0 #000;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .session-recovery-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .session-recovery-title {
+      font-size: 10px;
+      font-weight: 900;
+      color: #facc15;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      line-height: 1.25;
+    }
+
+    .session-recovery-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .btn-dismiss-banner {
+      background: transparent;
+      border: 1px solid #475569;
+      color: #94a3b8;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 6px;
+      cursor: pointer;
+    }
+
+    .btn-dismiss-banner:hover {
+      color: #f8fafc;
+      border-color: #94a3b8;
+    }
+
+    .session-recovery-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 116px;
+      overflow-y: auto;
+    }
+
+    .session-recovery-row {
+      background: #0f172a;
+      border: 1px solid rgba(234, 179, 8, 0.4);
+      padding: 5px 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* ── Shielded, but Closed Graveyard Section ─────── */
+    .vip-closed-section {
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 2px dashed #334155;
+    }
+
+    .item-card.vip-shield-card {
+      border-color: #eab308;
+      background: linear-gradient(90deg, rgba(234, 179, 8, 0.1) 0%, #1e293b 40%);
+    }
+
+    .item-card.vip-shield-card:hover {
+      border-color: #facc15;
+    }
+
+    .vip-shield-badge {
+      display: inline-block;
+      background: rgba(234, 179, 8, 0.2);
+      color: #facc15;
+      border: 1px solid rgba(234, 179, 8, 0.5);
+      font-size: 8.5px;
+      font-weight: 900;
+      padding: 1px 5px;
+      border-radius: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-right: 4px;
+      flex-shrink: 0;
+    }
+
+    .graveyard-sub-empty {
+      font-size: 10px;
+      color: #64748b;
+      text-align: center;
+      padding: 10px 6px;
+      border: 1px dashed #334155;
+    }
   </style>
 </head>
 <body>
@@ -434,6 +542,18 @@
     <button id="tab-btn-settings" class="nav-tab-btn">⚙️ Settings</button>
   </nav>
 
+  <!-- Last Chrome Session Shielded Tabs Recovery Banner -->
+  <div id="session-recovery-banner" class="session-recovery-banner" style="display: none;">
+    <div class="session-recovery-header">
+      <span class="session-recovery-title">🛡️ Restore Last Chrome Session's Shielded Tabs (<span id="session-recovery-count">0</span>)</span>
+      <div class="session-recovery-actions">
+        <button id="btn-restore-all-session" class="btn-action btn-restore">⚡ Restore All</button>
+        <button id="btn-dismiss-session" class="btn-dismiss-banner" title="Dismiss">✕</button>
+      </div>
+    </div>
+    <div id="session-recovery-list" class="session-recovery-list"></div>
+  </div>
+
   <!-- Section 1: VIP Shielded Tabs -->
   <section id="panel-vip" class="tab-content active">
     <div class="section-header">
@@ -449,14 +569,26 @@
 
   <!-- Section 2: Graveyard List -->
   <section id="panel-graveyard" class="tab-content">
-    <div class="section-header">
-      <span class="section-title">Devoured Tabs Graveyard</span>
-      <button id="btn-clear-graveyard" class="btn-action btn-clear">Clear All</button>
+    <div id="closed-shielded-section" class="vip-closed-section" style="display: none;">
+      <div class="section-header">
+        <span class="section-title">🛡️ Shielded, but Closed (<span id="count-closed-shielded">0</span>)</span>
+        <button id="btn-clear-closed-shielded" class="btn-action btn-clear">Clear</button>
+      </div>
+      <div id="closed-shielded-list" class="list-container"></div>
     </div>
-    <div id="graveyard-list" class="list-container"></div>
+
+    <div id="devoured-section">
+      <div class="section-header">
+        <span class="section-title" style="color: #94a3b8;">🪦 Devoured Tabs Graveyard</span>
+        <button id="btn-clear-graveyard" class="btn-action btn-clear">Clear All</button>
+      </div>
+      <div id="graveyard-list" class="list-container"></div>
+      <div id="devoured-sub-empty" class="graveyard-sub-empty" style="display: none;">No devoured tabs in the graveyard.</div>
+    </div>
+
     <div id="graveyard-empty" class="empty-state" style="display: none;">
       <div style="font-size: 26px;">🪦</div>
-      <div style="font-size: 11px;">The Graveyard is empty!<br>No tabs have been devoured recently.</div>
+      <div style="font-size: 11px;">The Graveyard is empty!<br>No tabs have been devoured or closed recently.</div>
     </div>
   </section>
 
