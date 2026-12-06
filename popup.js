@@ -165,6 +165,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ── Format Relative Time ─────────────────────────────────────────────────
 
+  const VIP_GRAVEYARD_RETENTION_MS = 86400000; // 24 hours
+
   function formatTimeAgo(timestamp) {
     if (!timestamp) return "A while ago";
     const seconds = Math.floor((Date.now() - timestamp) / 1000);
@@ -174,6 +176,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return `${hours}h ago`;
     return `${Math.floor(hours / 24)}d ago`;
+  }
+
+  function formatRemaining24h(closedAt) {
+    if (typeof closedAt !== "number") return "<1h left";
+    const remainingMs = Math.max(0, VIP_GRAVEYARD_RETENTION_MS - (Date.now() - closedAt));
+    const remainingMinutes = Math.floor(remainingMs / 60000);
+    if (remainingMinutes <= 60) {
+      return "<1h left";
+    }
+    const hours = Math.floor(remainingMinutes / 60);
+    return `${hours}h left`;
   }
 
   function createIconImg(iconSrc) {
@@ -357,6 +370,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const {
       allTabs,
       graveyard,
+      vipGraveyardTabs,
       closedShieldedTabs,
       lastClosedChromeShieldedTabs,
       searchHistory,
@@ -491,15 +505,19 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    // 4. Graveyard ("Shielded, but Closed" + Devoured Tabs)
-    const closedShielded = closedShieldedTabs || [];
+    // 4. Graveyard ("Previously Marked VIP Tabs" + Devoured Tabs)
+    const now = Date.now();
+    const rawVipGraveyard = vipGraveyardTabs || closedShieldedTabs || [];
+    const vipReserved = rawVipGraveyard.filter(
+      item => item && typeof item.closedAt === "number" && (now - item.closedAt) < VIP_GRAVEYARD_RETENTION_MS
+    );
     const graves = graveyard || [];
-    countGraveyardEl.textContent = graves.length + closedShielded.length;
+    countGraveyardEl.textContent = graves.length + vipReserved.length;
 
     if (closedShieldedListEl) closedShieldedListEl.replaceChildren();
     graveyardListEl.replaceChildren();
 
-    const hasAnyGraveyard = closedShielded.length > 0 || graves.length > 0;
+    const hasAnyGraveyard = vipReserved.length > 0 || graves.length > 0;
     if (!hasAnyGraveyard) {
       graveyardEmptyEl.style.display = "flex";
       if (closedShieldedSection) closedShieldedSection.style.display = "none";
@@ -508,27 +526,27 @@ document.addEventListener("DOMContentLoaded", () => {
       graveyardEmptyEl.style.display = "none";
       if (devouredSection) devouredSection.style.display = "block";
 
-      // 4a. Shielded, but Closed
+      // 4a. Previously Marked VIP Tabs (24h retention)
       if (closedShieldedSection && closedShieldedListEl) {
-        if (closedShielded.length === 0) {
+        if (vipReserved.length === 0) {
           closedShieldedSection.style.display = "none";
         } else {
           closedShieldedSection.style.display = "block";
-          if (countClosedShieldedEl) countClosedShieldedEl.textContent = closedShielded.length;
+          if (countClosedShieldedEl) countClosedShieldedEl.textContent = vipReserved.length;
 
-          closedShielded.forEach(item => {
+          vipReserved.forEach(item => {
             const card = createTabItemRow({
               containerClass: "item-card vip-shield-card",
               iconSrc: item.favIconUrl,
               title: item.title || "Untitled Tab",
-              subtitle: `${formatTimeAgo(item.closedAt)} • Closed manually`,
-              badgeText: "🛡️ VIP Shield",
+              subtitle: `${formatTimeAgo(item.closedAt)} • ⏳ ${formatRemaining24h(item.closedAt)}`,
+              badgeText: "🛡️ VIP",
               leftTitle: item.url || item.title || "",
               buttonText: "⚡ Restore",
               buttonClass: "btn-action btn-restore btn-restore-closed-vip",
               onButtonClick: () => {
                 safeSendMessage({
-                  type: "RESTORE_CLOSED_SHIELDED_TAB",
+                  type: "RESTORE_VIP_GRAVEYARD_TAB",
                   payload: { id: item.id }
                 }, () => refreshData());
               }
@@ -661,10 +679,10 @@ document.addEventListener("DOMContentLoaded", () => {
     safeSendMessage({ type: "CLEAR_GRAVEYARD" }, () => refreshData());
   });
 
-  // Clear Shielded, but Closed
+  // Clear Previously Marked VIP Tabs
   if (btnClearClosedShielded) {
     btnClearClosedShielded.addEventListener("click", () => {
-      safeSendMessage({ type: "CLEAR_CLOSED_SHIELDED_TABS" }, () => refreshData());
+      safeSendMessage({ type: "CLEAR_VIP_GRAVEYARD" }, () => refreshData());
     });
   }
 

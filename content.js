@@ -292,25 +292,14 @@
       box-shadow: 3px 3px 0px #000, 0 0 10px rgba(245, 158, 11, 0.45);
     }
 
-    .theme-monster .m-btn-vip-locked {
-      background: rgba(245, 158, 11, 0.16);
-      color: #fbbf24;
-      border-color: #f59e0b;
-      cursor: not-allowed;
-      box-shadow: none;
+    .theme-monster .m-btn-vip-unshield {
+      background: #00D4FF;
+      color: #04151f;
+      border-color: #000;
     }
 
-    .theme-monster .m-btn-vip-locked:active {
-      transform: none;
-      box-shadow: none;
-    }
-
-    .theme-monster .m-vip-lock-note {
-      font-size: 9px;
-      color: #fcd34d;
-      opacity: 0.85;
-      text-align: center;
-      line-height: 1.3;
+    .theme-monster .m-btn-vip-unshield:hover {
+      background: #38e0ff;
     }
 
     .theme-monster .m-min-badge:hover {
@@ -516,18 +505,13 @@
       border: 1px solid rgba(251, 191, 36, 0.45);
     }
 
-    .theme-minimal .min-btn-vip-locked {
-      background: rgba(245, 158, 11, 0.16);
-      color: #fbbf24;
-      border: 1px solid rgba(251, 191, 36, 0.45);
-      cursor: not-allowed;
+    .theme-minimal .min-btn-vip-unshield {
+      background: #00D4FF;
+      color: #04151f;
     }
 
-    .theme-minimal .min-vip-lock-note {
-      font-size: 10px;
-      color: rgba(253, 224, 71, 0.85);
-      text-align: center;
-      line-height: 1.3;
+    .theme-minimal .min-btn-vip-unshield:hover {
+      background: #38e0ff;
     }
 
     .theme-minimal .badge-decay {
@@ -744,7 +728,6 @@
               <button id="min-btn-card-toggle" class="min-btn min-btn-protect" style="width: 100%; text-align: center; justify-content: center;">
                 🛡️ Keep Tab Protected
               </button>
-              <div id="min-vip-lock-note" class="min-vip-lock-note" style="display: none;">Protection managed in extension VIP settings</div>
             </div>
 
             <!-- Minimized Pill -->
@@ -804,13 +787,11 @@
                 <div id="m-bar-bg" style="height: 12px; background: #1e293b; border: 2px solid #000; overflow: hidden;">
                   <div id="m-bar-fill" style="height: 100%; width: 100%; background: #22c55e; transition: width 0.3s ease;"></div>
                 </div>
-                <div id="m-vip-badge" style="display: none; background: linear-gradient(90deg, #f59e0b, #eab308); color: #1c1917; font-size: 10px; font-weight: 900; text-align: center; padding: 3px; border: 2px solid #000;">🔒🛡️ VIP PROTECTED</div>
               </div>
 
               <button id="m-btn-toggle-shield" class="m-btn" style="width: 100%; justify-content: center; background: #334155; color: #f8fafc;">
                 🍖 EXPENDABLE (Click to Shield)
               </button>
-              <div id="m-vip-lock-note" class="m-vip-lock-note" style="display: none;">Protection managed in extension VIP settings</div>
             </div>
 
             <!-- Minimized Pixel Monster Badge -->
@@ -877,9 +858,7 @@
     if (btnToggle) {
       btnToggle.onclick = () => {
         const isCurrentlyVip = cachedPayload && cachedPayload.tabInfo ? !!cachedPayload.tabInfo.isVip : false;
-        // VIP status cannot be toggled off from the floating widget; managed in extension VIP settings.
-        if (isCurrentlyVip) return;
-        safeSendMessage({ type: "SET_TAB_VIP", payload: { isVip: true } }, (res) => {
+        safeSendMessage({ type: "SET_TAB_VIP", payload: { isVip: !isCurrentlyVip } }, (res) => {
           if (res && res.tabInfo && cachedPayload) {
             cachedPayload.tabInfo = res.tabInfo;
             updateUI(cachedPayload);
@@ -965,9 +944,7 @@
     if (btnCardToggle) {
       btnCardToggle.onclick = () => {
         const isCurrentlyVip = cachedPayload && cachedPayload.tabInfo ? !!cachedPayload.tabInfo.isVip : false;
-        // VIP status cannot be toggled off from the floating widget; managed in extension VIP settings.
-        if (isCurrentlyVip) return;
-        safeSendMessage({ type: "SET_TAB_VIP", payload: { isVip: true } }, (res) => {
+        safeSendMessage({ type: "SET_TAB_VIP", payload: { isVip: !isCurrentlyVip } }, (res) => {
           if (res && res.tabInfo && cachedPayload) {
             cachedPayload.tabInfo = res.tabInfo;
             updateUI(cachedPayload);
@@ -1019,12 +996,11 @@
       const cardTabCount = shadow.getElementById("min-card-tab-count");
       const cardStatus = shadow.getElementById("min-card-status");
       const btnCardToggle = shadow.getElementById("min-btn-card-toggle");
-      const minVipLockNote = shadow.getElementById("min-vip-lock-note");
 
       if (minHudCard) minHudCard.classList.toggle("vip-protected", isVip);
       if (minPill) minPill.classList.toggle("vip-protected", isVip);
       if (minCardTitle) {
-        minCardTitle.textContent = isVip ? "🔒 VIP Tab" : "Tab Manager";
+        minCardTitle.textContent = isVip ? "🛡️ VIP Tab" : "Tab Manager";
         minCardTitle.style.color = isVip ? "#fbbf24" : "#38bdf8";
       }
 
@@ -1038,33 +1014,28 @@
       }
 
       const statusClass = isVip ? "min-status-badge badge-protected" : (hp > 50 ? "min-status-badge badge-decay" : "min-status-badge badge-danger");
-      const pillStatusText = isVip ? "🔒 VIP Protected" : `⏳ ${hp}%`;
-      const cardStatusText = isVip ? "🔒 VIP Protected" : `⏳ ${hp}%`;
+      const statusText = isVip ? "🛡️ Protected" : `⏳ ${hp}%`;
 
       if (pillBadge) {
         pillBadge.className = statusClass;
-        pillBadge.textContent = pillStatusText;
+        pillBadge.textContent = statusText;
       }
       if (cardStatus) {
         cardStatus.className = statusClass;
-        cardStatus.textContent = cardStatusText;
+        cardStatus.textContent = statusText;
       }
 
       if (btnCardToggle) {
+        btnCardToggle.disabled = false;
         if (isVip) {
-          btnCardToggle.disabled = true;
-          btnCardToggle.className = "min-btn min-btn-vip-locked";
-          btnCardToggle.textContent = "🔒 VIP Protected";
-          btnCardToggle.title = "VIP protection is locked on this page. Manage or unshield in the extension's VIP settings.";
+          btnCardToggle.className = "min-btn min-btn-vip-unshield";
+          btnCardToggle.textContent = "🛡️ Shielded (Click to Unshield)";
+          btnCardToggle.title = "Click to remove VIP protection from this tab";
         } else {
-          btnCardToggle.disabled = false;
           btnCardToggle.className = "min-btn min-btn-protect";
           btnCardToggle.textContent = "🛡️ Keep Tab Protected";
           btnCardToggle.title = "Protect this tab from being auto-closed";
         }
-      }
-      if (minVipLockNote) {
-        minVipLockNote.style.display = isVip ? "block" : "none";
       }
     } else {
       // Monster theme
@@ -1078,9 +1049,7 @@
       const healthNum = shadow.getElementById("m-health-num");
       const barFill = shadow.getElementById("m-bar-fill");
       const barBg = shadow.getElementById("m-bar-bg");
-      const vipBadge = shadow.getElementById("m-vip-badge");
       const btnToggle = shadow.getElementById("m-btn-toggle-shield");
-      const vipLockNote = shadow.getElementById("m-vip-lock-note");
       const hudCard = shadow.getElementById("m-hud-card");
       const minBadge = shadow.getElementById("m-min-badge");
 
@@ -1128,24 +1097,31 @@
       }
 
       if (isVip) {
-        if (barBg) barBg.style.display = "none";
-        if (vipBadge) vipBadge.style.display = "block";
+        if (barBg) {
+          barBg.style.display = "block";
+          barBg.style.height = "6px";
+        }
+        if (barFill) {
+          barFill.style.width = "100%";
+          barFill.style.background = "linear-gradient(90deg, #f59e0b, #fbbf24)";
+        }
         if (healthNum) {
-          healthNum.textContent = "LOCKED";
+          healthNum.textContent = "IMMUNE";
           healthNum.style.color = "#fbbf24";
         }
         if (btnToggle) {
-          btnToggle.disabled = true;
-          btnToggle.className = "m-btn m-btn-vip-locked";
+          btnToggle.disabled = false;
+          btnToggle.className = "m-btn m-btn-vip-unshield";
           btnToggle.style.background = "";
           btnToggle.style.color = "";
-          btnToggle.textContent = "🔒 VIP Protected";
-          btnToggle.title = "VIP protection is locked on this page. Manage or unshield in the extension's VIP settings.";
+          btnToggle.textContent = "🛡️ SHIELDED (Click to Unshield)";
+          btnToggle.title = "Click to remove VIP shield from this tab";
         }
-        if (vipLockNote) vipLockNote.style.display = "block";
       } else {
-        if (barBg) barBg.style.display = "block";
-        if (vipBadge) vipBadge.style.display = "none";
+        if (barBg) {
+          barBg.style.display = "block";
+          barBg.style.height = "12px";
+        }
         if (healthNum) {
           healthNum.textContent = `${hp}%`;
           healthNum.style.color = hp > 50 ? "#22c55e" : (hp > 25 ? "#eab308" : "#ef4444");
@@ -1162,7 +1138,6 @@
           btnToggle.textContent = "🍖 EXPENDABLE (Click to Shield)";
           btnToggle.title = "Click to shield this tab as VIP";
         }
-        if (vipLockNote) vipLockNote.style.display = "none";
       }
     }
 
